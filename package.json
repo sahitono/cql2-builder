@@ -7,6 +7,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./dist/index.mjs",
+    "./text": "./dist/text.mjs",
     "./package.json": "./package.json"
   },
   "main": "./dist/index.mjs",
@@ -24,9 +25,11 @@
     "ci": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "release": "bumpp"
   },
+  "dependencies": {
+    "@types/geojson": "^7946.0.16"
+  },
   "devDependencies": {
     "@antfu/eslint-config": "^5.0.0",
-    "@types/geojson": "^7946.0.16",
     "bumpp": "^10.0.0",
     "cql2-filters-parser": "^0.9.14",
     "eslint": "^9.0.0",

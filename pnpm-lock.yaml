@@ -7,13 +7,14 @@ settings:
 importers:
 
   .:
+    dependencies:
+      '@types/geojson':
+        specifier: ^7946.0.16
+        version: 7946.0.16
     devDependencies:
       '@antfu/eslint-config':
         specifier: ^5.0.0
         version: 5.4.1(@typescript-eslint/typescript-estree@8.71.2(supports-color@7.2.0)(typescript@5.9.3))(@typescript-eslint/utils@8.71.2(eslint@9.39.5(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(@vue/compiler-sfc@3.5.44)(eslint@9.39.5(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)(vitest@3.2.7(@types/debug@4.1.13)(jiti@2.7.0)(supports-color@7.2.0)(yaml@2.9.1))
-      '@types/geojson':
-        specifier: ^7946.0.16
-        version: 7946.0.16
       bumpp:
         specifier: ^10.0.0
         version: 10.4.1
