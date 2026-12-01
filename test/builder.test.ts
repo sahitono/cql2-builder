@@ -6,6 +6,7 @@ interface Feature {
   name: string | null
   population: number
   areaHa: number
+  enabled: boolean
   status: "active" | "inactive"
   tags: string[]
   geometry: Geometry | null
@@ -353,5 +354,98 @@ describe("cQL2 JSON builder", () => {
         [["nested"], { property: "startedAt" }],
       ],
     })
+  })
+
+  it("skips optional builds for null and undefined and invokes otherwise once", () => {
+    const shouldNotRun = () => {
+      throw new Error("optional callback should not run")
+    }
+    expect(q.optional(null, shouldNotRun)).toBeUndefined()
+    expect(q.optional(undefined, shouldNotRun)).toBeUndefined()
+
+    let calls = 0
+    const filter = q.optional(42, (value) => {
+      calls += 1
+      return q("areaHa", ">=", value)
+    })
+    expect(calls).toBe(1)
+    expect(filter).toEqual({
+      op: ">=",
+      args: [{ property: "areaHa" }, 42],
+    })
+
+    const error = new Error("build failed")
+    expect(() => q.optional(1, () => {
+      throw error
+    })).toThrow(error)
+  })
+
+  it("preserves falsy optional values", () => {
+    expect(q.optional(0, value => q("areaHa", ">=", value))).toEqual({
+      op: ">=",
+      args: [{ property: "areaHa" }, 0],
+    })
+    expect(q.optional(false, value => q("enabled", "=", value))).toEqual({
+      op: "=",
+      args: [{ property: "enabled" }, false],
+    })
+    expect(q.optional("", value => q("name", "like", value))).toEqual({
+      op: "like",
+      args: [{ property: "name" }, ""],
+    })
+  })
+
+  it("composes optional predicates in order and omits absent terms", () => {
+    expect(q.andOptional()).toBeUndefined()
+    expect(q.andOptional(null, undefined)).toBeUndefined()
+
+    const active = q("status", "=", "active")
+    expect(q.andOptional(active)).toBe(active)
+    expect(q.andOptional(null, active, undefined)).toBe(active)
+
+    const large = q("areaHa", ">", 10)
+    expect(q.andOptional(active, null, large, undefined)).toEqual({
+      op: "and",
+      args: [active, large],
+    })
+
+    const shouldNotRun = () => {
+      throw new Error("optional callback should not run")
+    }
+    const mixed = q.andOptional(
+      q.optional(null, shouldNotRun),
+      q.optional("Jati", value => q("name", "like", `${value}%`)),
+      q("enabled", "=", true),
+      q.optional(10, value => q("areaHa", ">=", value)),
+    )
+    if (mixed === undefined) {
+      throw new Error("expected a mixed filter")
+    }
+
+    expect(JSON.parse(q.stringify(mixed))).toEqual({
+      op: "and",
+      args: [
+        { op: "like", args: [{ property: "name" }, "Jati%"] },
+        { op: "=", args: [{ property: "enabled" }, true] },
+        { op: ">=", args: [{ property: "areaHa" }, 10] },
+      ],
+    })
+  })
+
+  it("omits filter parameters when both optional inputs are absent", () => {
+    const minArea: number | null = null
+    const name: string | undefined = undefined
+    const filter = q.andOptional(
+      q.optional(minArea, value => q("areaHa", ">=", value)),
+      q.optional(name, value => q("name", "like", value)),
+    )
+    const params: Record<string, string> = {}
+    if (filter !== undefined) {
+      params["filter-lang"] = "cql2-json"
+      params.filter = q.stringify(filter)
+    }
+
+    expect(filter).toBeUndefined()
+    expect(params).toEqual({})
   })
 })

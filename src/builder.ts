@@ -313,6 +313,18 @@ export interface CqlBuilder<T extends object> {
   /** Combine predicates with OR. Requires at least one predicate. */
   or: (...predicates: Predicate[]) => Predicate
 
+  /**
+   * Build a predicate from an optional input.
+   * Returns undefined for null or undefined and calls `build` exactly once otherwise.
+   */
+  optional: <V>(value: V, build: (value: NonNullable<V>) => Predicate) => Predicate | undefined
+
+  /**
+   * Combine optional predicates with AND, omitting null and undefined terms.
+   * Returns undefined when no terms survive.
+   */
+  andOptional: (...terms: (Predicate | null | undefined)[]) => Predicate | undefined
+
   /** Negate a predicate. */
   not: (predicate: Predicate) => Predicate
 
@@ -386,6 +398,25 @@ export function cql<T extends object>(): CqlBuilder<T> {
     return predicates.length === 1 ? predicates[0]! : operation<boolean>(op, ...predicates)
   }
 
+  const optional = <V>(
+    value: V,
+    build: (value: NonNullable<V>) => Predicate,
+  ): Predicate | undefined => {
+    if (value === null || value === undefined) {
+      return undefined
+    }
+    return build(value as NonNullable<V>)
+  }
+
+  const andOptional = (
+    ...terms: (Predicate | null | undefined)[]
+  ): Predicate | undefined => {
+    const predicates = terms.filter(
+      (term): term is Predicate => term !== null && term !== undefined,
+    )
+    return predicates.length === 0 ? undefined : logical("and", predicates)
+  }
+
   const arithmetic = (
     op: ArithmeticOp,
     left: NumericOperand,
@@ -401,6 +432,8 @@ export function cql<T extends object>(): CqlBuilder<T> {
     rawProp: (name: string) => property<unknown>(name),
     and: (...predicates: Predicate[]) => logical("and", predicates),
     or: (...predicates: Predicate[]) => logical("or", predicates),
+    optional,
+    andOptional,
     not: (predicate: Predicate) => operation<boolean>("not", predicate),
     isNull: (value: CqlArg) => operation<boolean>("isNull", value),
     between: (value: CqlArg, lower: CqlArg, upper: CqlArg) =>
