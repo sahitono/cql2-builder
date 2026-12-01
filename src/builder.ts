@@ -69,6 +69,7 @@ export type Ref<V = unknown> = CqlProperty & { readonly __valueType?: V }
 export type Predicate = Expr<boolean>
 
 export type StringOp = "like"
+export type InOp = "in"
 
 type StringKeys<T> = KeysOf<T, string>
 type PatternValue = string | Expr<string>
@@ -116,6 +117,7 @@ type ArrayKeys<T> = KeysOf<T, readonly JsonPrimitive[]>
 type ArrayElement<T> = T extends readonly (infer V)[] ? Extract<NonNull<V>, JsonPrimitive> : never
 
 type Operand<V> = V | Ref<V> | Expr<V>
+type NonEmptyArray<T> = readonly [T, ...T[]]
 type SpatialValue = Geometry | CqlBBox | Ref<Geometry> | Expr<Geometry>
 type TemporalType = string | Date | CqlDate | CqlTimestamp | CqlInterval
 type TemporalValue = CqlDate | CqlTimestamp | CqlInterval | Ref<TemporalType> | Expr<TemporalType>
@@ -150,6 +152,20 @@ export interface CqlBuilder<T extends object> {
     left: Ref<string> | Expr<string>,
     op: StringOp,
     right: PatternValue,
+  ): Predicate
+
+  /** Match a scalar queryable against a non-empty list of allowed values. */
+  <K extends ScalarKeys<T>>(
+    field: K,
+    op: InOp,
+    values: NonEmptyArray<Operand<NonNull<T[K]>>>,
+  ): Predicate
+
+  /** Match a typed scalar expression against a non-empty list of allowed values. */
+  <V extends Scalar>(
+    left: Ref<V> | Expr<V>,
+    op: InOp,
+    values: NonEmptyArray<Operand<NoInfer<V>>>,
   ): Predicate
 
   /** Compare scalar queryables for equality or inequality. */
@@ -249,6 +265,16 @@ export interface CqlBuilder<T extends object> {
   /** Negate a predicate. */
   not: (predicate: Predicate) => Predicate
 
+  /** Test a property reference or expression for null. */
+  isNull: <V>(value: Ref<V> | Expr<V>) => Predicate
+
+  /** Test a numeric property reference or expression against an inclusive range. */
+  between: <V extends number>(
+    value: Ref<V> | Expr<V>,
+    lower: Operand<NoInfer<V>>,
+    upper: Operand<NoInfer<V>>,
+  ) => Predicate
+
   /**
    * Create a CQL2 bounding-box literal from a GeoJSON bbox.
    * Throws if any coordinate is NaN or infinite. Does not validate CRS or bounds.
@@ -289,13 +315,18 @@ export function cql<T extends object>(): CqlBuilder<T> {
   // The overloads live in CqlBuilder<T>; the runtime implementation is shared.
   const compare = (
     left: string | CqlArg,
-    op: ComparisonOp | OrderOp | StringOp | SpatialOp | TemporalOp | ArrayOp,
+    op: ComparisonOp | OrderOp | StringOp | InOp | SpatialOp | TemporalOp | ArrayOp,
     right: CqlArg,
-  ): Predicate => operation<boolean>(
-    op,
-    typeof left === "string" ? property(left) : left,
-    right,
-  )
+  ): Predicate => {
+    if (op === "in" && Array.isArray(right) && right.length === 0) {
+      throw new Error("in requires at least one value")
+    }
+    return operation<boolean>(
+      op,
+      typeof left === "string" ? property(left) : left,
+      right,
+    )
+  }
 
   function logical(op: "and" | "or", predicates: Predicate[]): Predicate {
     if (predicates.length === 0) {
@@ -312,6 +343,9 @@ export function cql<T extends object>(): CqlBuilder<T> {
     and: (...predicates: Predicate[]) => logical("and", predicates),
     or: (...predicates: Predicate[]) => logical("or", predicates),
     not: (predicate: Predicate) => operation<boolean>("not", predicate),
+    isNull: (value: CqlArg) => operation<boolean>("isNull", value),
+    between: (value: CqlArg, lower: CqlArg, upper: CqlArg) =>
+      operation<boolean>("between", value, lower, upper),
     bbox: (coords: BBox): CqlBBox => {
       if (coords.some(value => !Number.isFinite(value))) {
         throw new Error("BBOX coordinates must be finite numbers")

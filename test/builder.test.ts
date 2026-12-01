@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest"
 import { cql } from "../src/"
 
 interface Feature {
+  name: string | null
   population: number
+  areaHa: number
   status: "active" | "inactive"
   tags: string[]
   geometry: Geometry | null
@@ -79,5 +81,88 @@ describe("cQL2 JSON builder", () => {
     const filter = q("status", "=", "active")
     expect(q.and(filter)).toBe(filter)
     expect(q.or(filter)).toBe(filter)
+  })
+
+  it("builds LIKE predicates and preserves pattern escapes", () => {
+    expect(q("name", "like", "Jati%")).toEqual({
+      op: "like",
+      args: [{ property: "name" }, "Jati%"],
+    })
+
+    const escaped = "50\\%_off"
+    expect(q(q.prop("name"), "like", escaped)).toEqual({
+      op: "like",
+      args: [{ property: "name" }, escaped],
+    })
+    expect(q(q.prop("name"), "like", "a\\b%")).toEqual({
+      op: "like",
+      args: [{ property: "name" }, "a\\b%"],
+    })
+  })
+
+  it("builds null checks and negates them", () => {
+    const isNull = q.isNull(q.prop("geometry"))
+    expect(isNull).toEqual({
+      op: "isNull",
+      args: [{ property: "geometry" }],
+    })
+    expect(q.not(isNull)).toEqual({
+      op: "not",
+      args: [{ op: "isNull", args: [{ property: "geometry" }] }],
+    })
+  })
+
+  it("builds inclusive BETWEEN ranges in the supplied order", () => {
+    expect(q.between(q.prop("areaHa"), 10, 50)).toEqual({
+      op: "between",
+      args: [{ property: "areaHa" }, 10, 50],
+    })
+    expect(q.between(q.prop("areaHa"), 50, 10)).toEqual({
+      op: "between",
+      args: [{ property: "areaHa" }, 50, 10],
+    })
+  })
+
+  it("builds membership lists and rejects empty dynamic lists", () => {
+    expect(q("status", "in", ["active"])).toEqual({
+      op: "in",
+      args: [{ property: "status" }, ["active"]],
+    })
+    expect(q("status", "in", ["active", "inactive"])).toEqual({
+      op: "in",
+      args: [{ property: "status" }, ["active", "inactive"]],
+    })
+    expect(q(q.prop("status"), "in", ["active"])).toEqual({
+      op: "in",
+      args: [{ property: "status" }, ["active"]],
+    })
+    expect(q.not(q("status", "in", ["active"]))).toEqual({
+      op: "not",
+      args: [{ op: "in", args: [{ property: "status" }, ["active"]] }],
+    })
+
+    const empty = [] as unknown as [string, ...string[]]
+    expect(() => q("name", "in", empty)).toThrow("in requires at least one value")
+  })
+
+  it("builds the worked LIKE and BETWEEN filter", () => {
+    const filter = q.and(
+      q("name", "like", "Jati%"),
+      q.between(q.prop("areaHa"), 10, 50),
+    )
+
+    expect(filter).toEqual({
+      op: "and",
+      args: [
+        {
+          op: "like",
+          args: [{ property: "name" }, "Jati%"],
+        },
+        {
+          op: "between",
+          args: [{ property: "areaHa" }, 10, 50],
+        },
+      ],
+    })
   })
 })
