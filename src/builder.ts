@@ -43,17 +43,16 @@ export interface CqlInterval {
 }
 
 /** An operand accepted by the builder's untyped extension methods. */
-export type CqlArg
-  = | JsonPrimitive
-    | readonly CqlArg[]
-    | CqlNode
-    | CqlProperty
-    | CqlDate
-    | CqlTimestamp
-    | CqlInterval
-    | CqlBBox
-    | Geometry
-    | { readonly [key: string]: JsonValue }
+export type CqlArg = | JsonPrimitive
+  | readonly CqlArg[]
+  | CqlNode
+  | CqlProperty
+  | CqlDate
+  | CqlTimestamp
+  | CqlInterval
+  | CqlBBox
+  | Geometry
+  | { readonly [key: string]: JsonValue }
 
 /**
  * A typed CQL2 expression. `V` exists only at compile time and is never
@@ -69,33 +68,37 @@ export type Ref<V = unknown> = CqlProperty & { readonly __valueType?: V }
 /** A CQL2 expression that evaluates to a boolean. */
 export type Predicate = Expr<boolean>
 
+export type StringOp = "like"
+
+type StringKeys<T> = KeysOf<T, string>
+type PatternValue = string | Expr<string>
+
 export type ComparisonOp = "=" | "<>"
 export type OrderOp = ">" | ">=" | "<" | "<="
-export type SpatialOp
-  = | "s_intersects"
-    | "s_contains"
-    | "s_crosses"
-    | "s_disjoint"
-    | "s_equals"
-    | "s_overlaps"
-    | "s_touches"
-    | "s_within"
-export type TemporalOp
-  = | "t_after"
-    | "t_before"
-    | "t_contains"
-    | "t_disjoint"
-    | "t_during"
-    | "t_equals"
-    | "t_finishedBy"
-    | "t_finishes"
-    | "t_intersects"
-    | "t_meets"
-    | "t_metBy"
-    | "t_overlappedBy"
-    | "t_overlaps"
-    | "t_startedBy"
-    | "t_starts"
+export type SpatialOp = | "s_intersects"
+  | "s_contains"
+  | "s_crosses"
+  | "s_disjoint"
+  | "s_equals"
+  | "s_overlaps"
+  | "s_touches"
+  | "s_within"
+export type TemporalOp = | "t_after"
+  | "t_before"
+  | "t_contains"
+  | "t_disjoint"
+  | "t_during"
+  | "t_equals"
+  | "t_finishedBy"
+  | "t_finishes"
+  | "t_intersects"
+  | "t_meets"
+  | "t_metBy"
+  | "t_overlappedBy"
+  | "t_overlaps"
+  | "t_startedBy"
+  | "t_starts"
+
 export type ArrayOp = "a_equals" | "a_contains" | "a_containedBy" | "a_overlaps"
 
 type Field<T> = Extract<keyof T, string>
@@ -135,6 +138,20 @@ type TemporalValue = CqlDate | CqlTimestamp | CqlInterval | Ref<TemporalType> | 
  * ```
  */
 export interface CqlBuilder<T extends object> {
+  /** Match a string queryable against a pattern. */
+  <K extends StringKeys<T>>(
+    field: K,
+    op: StringOp,
+    value: PatternValue,
+  ): Predicate
+
+  /** Match a string expression against a pattern. */
+  (
+    left: Ref<string> | Expr<string>,
+    op: StringOp,
+    right: PatternValue,
+  ): Predicate
+
   /** Compare scalar queryables for equality or inequality. */
   <K extends ScalarKeys<T>>(
     field: K,
@@ -194,6 +211,12 @@ export interface CqlBuilder<T extends object> {
     op: SpatialOp,
     right: SpatialValue,
   ): Predicate
+
+  /** Case-insensitive string representation. */
+  casei: (value: Operand<string>) => Expr<string>
+
+  /** Accent-insensitive string representation. */
+  accenti: (value: Operand<string>) => Expr<string>
 
   /**
    * Build an arbitrary CQL2 operation without operator or operand validation.
@@ -266,7 +289,7 @@ export function cql<T extends object>(): CqlBuilder<T> {
   // The overloads live in CqlBuilder<T>; the runtime implementation is shared.
   const compare = (
     left: string | CqlArg,
-    op: ComparisonOp | OrderOp | SpatialOp | TemporalOp | ArrayOp,
+    op: ComparisonOp | OrderOp | StringOp | SpatialOp | TemporalOp | ArrayOp,
     right: CqlArg,
   ): Predicate => operation<boolean>(
     op,
@@ -302,5 +325,10 @@ export function cql<T extends object>(): CqlBuilder<T> {
     }),
     toJSON: (predicate: Predicate) => predicate,
     stringify: (predicate: Predicate, space?: number) => JSON.stringify(predicate, null, space),
+    casei: (value: Operand<string>) =>
+      operation<string>("casei", value),
+
+    accenti: (value: Operand<string>) =>
+      operation<string>("accenti", value),
   }) as CqlBuilder<T>
 }
