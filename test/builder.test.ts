@@ -165,4 +165,109 @@ describe("cQL2 JSON builder", () => {
       ],
     })
   })
+
+  it("composes casei and accenti on literals, references and LIKE patterns", () => {
+    expect(q.casei("Jati")).toEqual({
+      op: "casei",
+      args: ["Jati"],
+    })
+    expect(q.accenti(q.prop("name"))).toEqual({
+      op: "accenti",
+      args: [{ property: "name" }],
+    })
+    expect(q(q.casei(q.prop("name")), "like", q.accenti("Jati%"))).toEqual({
+      op: "like",
+      args: [
+        { op: "casei", args: [{ property: "name" }] },
+        { op: "accenti", args: ["Jati%"] },
+      ],
+    })
+    expect(q(q.casei(q.prop("name")), "=", q.casei("Jati"))).toEqual({
+      op: "=",
+      args: [
+        { op: "casei", args: [{ property: "name" }] },
+        { op: "casei", args: ["Jati"] },
+      ],
+    })
+  })
+
+  it("serializes all seven arithmetic tokens", () => {
+    expect(q.add(q.prop("areaHa"), 1)).toEqual({
+      op: "+",
+      args: [{ property: "areaHa" }, 1],
+    })
+    expect(q.subtract(q.prop("areaHa"), 1)).toEqual({
+      op: "-",
+      args: [{ property: "areaHa" }, 1],
+    })
+    expect(q.multiply(q.prop("areaHa"), 2)).toEqual({
+      op: "*",
+      args: [{ property: "areaHa" }, 2],
+    })
+    expect(q.divide(q.prop("areaHa"), 2)).toEqual({
+      op: "/",
+      args: [{ property: "areaHa" }, 2],
+    })
+    expect(q.modulo(q.prop("areaHa"), 2)).toEqual({
+      op: "%",
+      args: [{ property: "areaHa" }, 2],
+    })
+    expect(q.integerDivide(q.prop("areaHa"), 2)).toEqual({
+      op: "div",
+      args: [{ property: "areaHa" }, 2],
+    })
+    expect(q.power(q.prop("areaHa"), 2)).toEqual({
+      op: "^",
+      args: [{ property: "areaHa" }, 2],
+    })
+    expect(q.arithmetic("^", 2, q.prop("areaHa"))).toEqual({
+      op: "^",
+      args: [2, { property: "areaHa" }],
+    })
+  })
+
+  it("distinguishes literal and property arithmetic operands", () => {
+    expect(q.add(1, 2)).toEqual({
+      op: "+",
+      args: [1, 2],
+    })
+    expect(q.subtract(10, q.prop("areaHa"))).toEqual({
+      op: "-",
+      args: [10, { property: "areaHa" }],
+    })
+    expect(q.divide(10, q.prop("areaHa"))).toEqual({
+      op: "/",
+      args: [10, { property: "areaHa" }],
+    })
+  })
+
+  it("uses nested arithmetic expressions as range bounds", () => {
+    const lower = q.add(q.prop("areaHa"), 10)
+    const upper = q.subtract(q.multiply(q.prop("areaHa"), 2), 1)
+
+    expect(q.between(q.prop("areaHa"), lower, upper)).toEqual({
+      op: "between",
+      args: [
+        { property: "areaHa" },
+        {
+          op: "+",
+          args: [{ property: "areaHa" }, 10],
+        },
+        {
+          op: "-",
+          args: [
+            { op: "*", args: [{ property: "areaHa" }, 2] },
+            1,
+          ],
+        },
+      ],
+    })
+    expect(q(q.add(q.prop("areaHa"), 1), ">", 10)).toEqual({
+      op: ">",
+      args: [
+        { op: "+", args: [{ property: "areaHa" }, 1] },
+        10,
+      ],
+    })
+  })
 })

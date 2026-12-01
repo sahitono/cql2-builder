@@ -70,6 +70,7 @@ export type Predicate = Expr<boolean>
 
 export type StringOp = "like"
 export type InOp = "in"
+export type ArithmeticOp = "+" | "-" | "*" | "/" | "%" | "div" | "^"
 
 type StringKeys<T> = KeysOf<T, string>
 type PatternValue = string | Expr<string>
@@ -117,6 +118,8 @@ type ArrayKeys<T> = KeysOf<T, readonly JsonPrimitive[]>
 type ArrayElement<T> = T extends readonly (infer V)[] ? Extract<NonNull<V>, JsonPrimitive> : never
 
 type Operand<V> = V | Ref<V> | Expr<V>
+type NumericOperand = number | Ref<number> | Expr<number>
+type BinaryArithmetic = (left: NumericOperand, right: NumericOperand) => Expr<number>
 type NonEmptyArray<T> = readonly [T, ...T[]]
 type SpatialValue = Geometry | CqlBBox | Ref<Geometry> | Expr<Geometry>
 type TemporalType = string | Date | CqlDate | CqlTimestamp | CqlInterval
@@ -234,6 +237,54 @@ export interface CqlBuilder<T extends object> {
   /** Accent-insensitive string representation. */
   accenti: (value: Operand<string>) => Expr<string>
 
+  /** Build a typed binary arithmetic expression. */
+  arithmetic: (op: ArithmeticOp, left: NumericOperand, right: NumericOperand) => Expr<number>
+
+  /** Alias for `arithmetic`. */
+  arith: (op: ArithmeticOp, left: NumericOperand, right: NumericOperand) => Expr<number>
+
+  /** Addition (`+`). */
+  add: BinaryArithmetic
+
+  /** Subtraction (`-`). */
+  subtract: BinaryArithmetic
+
+  /** Alias for `subtract`. */
+  sub: BinaryArithmetic
+
+  /** Multiplication (`*`). */
+  multiply: BinaryArithmetic
+
+  /** Alias for `multiply`. */
+  mul: BinaryArithmetic
+
+  /** Division (`/`). */
+  divide: BinaryArithmetic
+
+  /** Alias for `divide`. */
+  div: BinaryArithmetic
+
+  /** Modulo (`%`). */
+  modulo: BinaryArithmetic
+
+  /** Alias for `modulo`. */
+  mod: BinaryArithmetic
+
+  /** Integer division (`div`). */
+  integerDivide: BinaryArithmetic
+
+  /** Alias for `integerDivide`. */
+  intDiv: BinaryArithmetic
+
+  /** Alias for `integerDivide`. */
+  idiv: BinaryArithmetic
+
+  /** Exponentiation (`^`). */
+  power: BinaryArithmetic
+
+  /** Alias for `power`. */
+  pow: BinaryArithmetic
+
   /**
    * Build an arbitrary CQL2 operation without operator or operand validation.
    * Explicitly provide `<boolean>` when using the result as a predicate.
@@ -335,6 +386,14 @@ export function cql<T extends object>(): CqlBuilder<T> {
     return predicates.length === 1 ? predicates[0]! : operation<boolean>(op, ...predicates)
   }
 
+  const arithmetic = (
+    op: ArithmeticOp,
+    left: NumericOperand,
+    right: NumericOperand,
+  ): Expr<number> => operation<number>(op, left, right)
+  const binary = (op: ArithmeticOp): BinaryArithmetic =>
+    (left, right) => arithmetic(op, left, right)
+
   return Object.assign(compare, {
     expr: operation,
     fun: operation,
@@ -364,5 +423,22 @@ export function cql<T extends object>(): CqlBuilder<T> {
 
     accenti: (value: Operand<string>) =>
       operation<string>("accenti", value),
+
+    arithmetic,
+    arith: arithmetic,
+    add: binary("+"),
+    subtract: binary("-"),
+    sub: binary("-"),
+    multiply: binary("*"),
+    mul: binary("*"),
+    divide: binary("/"),
+    div: binary("/"),
+    modulo: binary("%"),
+    mod: binary("%"),
+    integerDivide: binary("div"),
+    intDiv: binary("div"),
+    idiv: binary("div"),
+    power: binary("^"),
+    pow: binary("^"),
   }) as CqlBuilder<T>
 }
