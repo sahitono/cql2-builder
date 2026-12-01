@@ -10,6 +10,8 @@ interface Feature {
   tags: string[]
   geometry: Geometry | null
   createdAt: string
+  startedAt: string
+  endedAt: string
 }
 
 const q = cql<Feature>()
@@ -267,6 +269,88 @@ describe("cQL2 JSON builder", () => {
       args: [
         { op: "+", args: [{ property: "areaHa" }, 1] },
         10,
+      ],
+    })
+  })
+
+  it("matches the Annex C spatial, temporal and array token tables", () => {
+    const spatialOps = [
+      "s_intersects",
+      "s_contains",
+      "s_crosses",
+      "s_disjoint",
+      "s_equals",
+      "s_overlaps",
+      "s_touches",
+      "s_within",
+    ] as const
+    for (const op of spatialOps) {
+      expect(q("geometry", op, q.bbox([0, 0, 1, 1]))).toEqual({
+        op,
+        args: [{ property: "geometry" }, { bbox: [0, 0, 1, 1] }],
+      })
+    }
+
+    const temporalOps = [
+      "t_after",
+      "t_before",
+      "t_contains",
+      "t_disjoint",
+      "t_during",
+      "t_equals",
+      "t_finishedBy",
+      "t_finishes",
+      "t_intersects",
+      "t_meets",
+      "t_metBy",
+      "t_overlappedBy",
+      "t_overlaps",
+      "t_startedBy",
+      "t_starts",
+    ] as const
+    for (const op of temporalOps) {
+      expect(q("createdAt", op, q.interval("2026-01-01", "2026-01-02"))).toEqual({
+        op,
+        args: [{ property: "createdAt" }, { interval: ["2026-01-01", "2026-01-02"] }],
+      })
+    }
+
+    const arrayOps = ["a_equals", "a_contains", "a_containedBy", "a_overlaps"] as const
+    for (const op of arrayOps) {
+      expect(q("tags", op, ["foo"])).toEqual({
+        op,
+        args: [{ property: "tags" }, ["foo"]],
+      })
+    }
+  })
+
+  it("supports interval endpoints and primitive or extension array operands", () => {
+    expect(q.interval("2026-01-01", "..")).toEqual({
+      interval: ["2026-01-01", ".."],
+    })
+    expect(q.interval(q.prop("startedAt"), q.prop("endedAt"))).toEqual({
+      interval: [{ property: "startedAt" }, { property: "endedAt" }],
+    })
+    expect(q.interval(q.fun<string>("start"), q.fun<string>("end"))).toEqual({
+      interval: [
+        { op: "start", args: [] },
+        { op: "end", args: [] },
+      ],
+    })
+
+    expect(q("tags", "a_equals", [])).toEqual({
+      op: "a_equals",
+      args: [{ property: "tags" }, []],
+    })
+    expect(q("tags", "a_contains", ["foo", "bar"])).toEqual({
+      op: "a_contains",
+      args: [{ property: "tags" }, ["foo", "bar"]],
+    })
+    expect(q.expr<boolean>("a_equals", q.prop("tags"), [["nested"], q.prop("startedAt")])).toEqual({
+      op: "a_equals",
+      args: [
+        { property: "tags" },
+        [["nested"], { property: "startedAt" }],
       ],
     })
   })
