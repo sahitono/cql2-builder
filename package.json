@@ -1,7 +1,7 @@
 {
   "name": "@sahitono/cql2-builder",
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Type-safe CQL2 JSON builder",
   "license": "MIT",
   "sideEffects": false,
